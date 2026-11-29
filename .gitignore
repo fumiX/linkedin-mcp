@@ -1,0 +1,6 @@
+/target
+# LinkedIn analytics exports contain audience data – never commit them
+*.xlsx
+*.xls
+*.sqlite
+.claude/settings.local.json
