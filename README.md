@@ -1,63 +1,67 @@
 # linkedin-mcp
 
-MCP-Server (stdio) zum Posten auf dem persönlichen LinkedIn-Profil aus Claude Code,
-mit lokaler Beitragshistorie und Auswertung des LinkedIn-Analytics-Exports.
-Spezifikation: [`linkedin-mcp-spec.md`](linkedin-mcp-spec.md).
+MCP server (stdio) for posting to your personal LinkedIn profile from Claude Code,
+with a local post history and evaluation of the LinkedIn analytics export.
+Specification: [`linkedin-mcp-spec.md`](linkedin-mcp-spec.md).
 
-## Einrichtung
+## Setup
 
-1. LinkedIn-Developer-App mit den Produkten „Sign In with LinkedIn using OpenID Connect“
-   und „Share on LinkedIn“; Redirect-URL `http://localhost:8787/callback`.
-2. `~/.config/linkedin-mcp/config.toml`:
+1. Create a LinkedIn developer app at <https://www.linkedin.com/developers/apps> with the
+   products "Sign In with LinkedIn using OpenID Connect" and "Share on LinkedIn"; add the
+   redirect URL `http://localhost:8787/callback` (it must match exactly).
+2. Create `~/.config/linkedin-mcp/config.toml`:
 
    ```toml
    client_id = "<Client ID>"
-   linkedin_version = "202610"          # YYYYMM, läuft nach ~12 Monaten aus
+   linkedin_version = "202610"          # YYYYMM, expires after ~12 months
    media_dirs = ["~/Dokumente/fumiX/Marketing/articles"]
    redirect_port = 8787
    ```
 
 3. `cargo install --path .`
-4. `linkedin-mcp auth` – fragt einmalig das Client-Secret ab (oder `LINKEDIN_CLIENT_SECRET`)
-   und legt Secret und Token im System-Keyring ab. Der Token gilt 60 Tage.
-5. In Claude Code registrieren:
+4. `linkedin-mcp auth` – asks once for the client secret (or reads `LINKEDIN_CLIENT_SECRET`)
+   and stores secret and token in the system keyring. The token is valid for 60 days.
+5. Register it with Claude Code:
 
    ```sh
    claude mcp add linkedin -- linkedin-mcp serve
-   # zum Testen ohne schreibende LinkedIn-Aufrufe:
+   # for testing without any writing LinkedIn calls:
    claude mcp add linkedin-dry -- linkedin-mcp serve --dry-run
    ```
 
-`linkedin-mcp status` zeigt Token-Gültigkeit, Profil und Pfade; `linkedin-mcp logout`
-entfernt den Token.
+`linkedin-mcp status` shows token validity, profile and paths; `linkedin-mcp logout`
+removes the token.
 
 ## Tools
 
-| Tool | Zweck |
+| Tool | Purpose |
 |---|---|
-| `get_profile` | Name, Person-URN, Token-Ablauf |
-| `prepare_post` | Entwurf mit Vorschau, Hashtags, Warnungen (postet nichts) |
-| `publish_post` | Entwurf veröffentlichen – **Bestätigung durch den Nutzer per Elicitation, im Server erzwungen** |
-| `discard_draft` | Entwurf verwerfen |
-| `delete_post` | eigenen Beitrag löschen (ebenfalls mit Bestätigung) |
-| `list_posts` | lokale Historie, Filter Zeitraum/Hashtag |
-| `import_analytics` | Analytics-Export (xlsx) einlesen |
-| `post_stats` | Kennzahlen je Beitrag inkl. Verlauf |
-| `hashtag_report` | Median Impressionen/Reaktionen und Engagement-Rate je Hashtag |
+| `get_profile` | Name, person URN, token expiry |
+| `prepare_post` | Draft with preview, hashtags and warnings (posts nothing) |
+| `publish_post` | Publish a draft – **user confirmation via elicitation, enforced in the server** |
+| `discard_draft` | Discard a draft |
+| `delete_post` | Delete an own post (also requires confirmation) |
+| `list_posts` | Local history, filter by period/hashtag |
+| `import_analytics` | Import the analytics export (xlsx) |
+| `post_stats` | Metrics per post including history |
+| `hashtag_report` | Median impressions/reactions and engagement rate per hashtag |
 
-Die Bestätigung läuft bei Protokoll ≤ 2025-11-25 als Server→Client-Elicitation, ab
-2026-07-28 als Multi-Round-Trip (`InputRequiredResult`, an eine einmalige Nonce gebunden).
-Unterstützt der Client keine Elicitation, wird nicht gepostet.
+With protocol versions up to 2025-11-25 the confirmation is a server-to-client elicitation
+request; from 2026-07-28 on it is a multi-round trip (`InputRequiredResult`, bound to a
+single-use nonce). If the client does not support elicitation, nothing is posted.
 
-## Daten
+## Data
 
 - SQLite: `~/.local/share/linkedin-mcp/db.sqlite`
-- Token und Client-Secret: System-Keyring (Dienst `linkedin-mcp`)
-- Analytics-Exporte enthalten Zielgruppendaten – `*.xlsx` ist per `.gitignore` ausgeschlossen.
+- Token and client secret: system keyring (service `linkedin-mcp`)
+- Analytics exports contain audience data – `*.xlsx` is excluded via `.gitignore`.
 
-## Entwicklung
+## Development
 
 ```sh
-cargo test     # Unit-Tests, wiremock-API-Tests, MCP-End-to-End-Tests der Bestätigung
-LINKEDIN_MCP_LOG=debug linkedin-mcp serve   # Logs gehen nach stderr
+cargo test     # unit tests, wiremock API tests, MCP end-to-end tests of the confirmation flow
+LINKEDIN_MCP_LOG=debug linkedin-mcp serve   # logs go to stderr
 ```
+
+CI (GitHub Actions) runs `cargo fmt --check`, `cargo clippy` and `cargo test` on every
+pull request; Dependabot keeps crates and actions up to date.

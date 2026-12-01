@@ -1,139 +1,139 @@
-# Spec: LinkedIn-MCP-Server (Rust)
+# Spec: LinkedIn MCP Server (Rust)
 
-- **Status:** Entwurf, 2026-11-29
-- **Zweck:** Beiträge (v. a. fuBlog-Artikel) vom persönlichen LinkedIn-Profil aus Claude Code posten, eigene Beitragshistorie führen, Kennzahlen auswerten, Hashtag-Wahl unterstützen.
-- **Bezug:** Leitfaden [Vertrieb-Wiki LinkedIn](https://redmine.fumix.de/projects/vertrieb/wiki/LinkedIn) (persönlich posten → Company-Page repostet), Skill `blog-article` Schritt 7.
+- **Status:** Draft, 2026-11-29
+- **Purpose:** Post content (mainly fuBlog articles) from the personal LinkedIn profile via Claude Code, keep a history of own posts, evaluate metrics, support the choice of hashtags.
+- **Context:** Guideline [Sales wiki LinkedIn](https://redmine.fumix.de/projects/vertrieb/wiki/LinkedIn) (post personally → company page reposts), skill `blog-article` step 7.
 
-## Ziele
+## Goals
 
-- Text-, Bild- und Link-Beiträge (Link-Karte **mit Thumbnail**) im persönlichen Profil veröffentlichen.
-- Veröffentlichen nur nach ausdrücklicher Bestätigung durch den Nutzer – im Server erzwungen, nicht nur per Tool-Beschreibung.
-- Lokale Historie aller über den Server erstellten Beiträge (Text, Link, Hashtags, Zeitpunkt).
-- Kennzahlen aus dem LinkedIn-Analytics-Export importieren und je Beitrag/Hashtag auswerten.
+- Publish text, image and link posts (link card **with thumbnail**) on the personal profile.
+- Publish only after explicit confirmation by the user – enforced in the server, not just via the tool description.
+- Local history of all posts created through the server (text, link, hashtags, time).
+- Import metrics from the LinkedIn analytics export and evaluate them per post/hashtag.
 
-## Nicht-Ziele (vorerst)
+## Non-goals (for now)
 
-- Zeitgesteuertes Posten (Scheduling) – ggf. später.
-- Posten oder Reposten als Unternehmensseite (bleibt manuell, siehe Leitfaden).
-- Kommentartexte lesen, Personen hinter Reaktionen (`r_member_social` ist bei LinkedIn geschlossen).
-- Kennzahlen per API (`r_member_postAnalytics` erfordert Community Management API → späterer Ausbau).
-- Scraping, Cookies, inoffizielle Endpunkte.
-- Mehrbenutzerbetrieb / gehosteter Server; kein HTTP-Modus.
+- Scheduled posting – possibly later.
+- Posting or reposting as a company page (stays manual, see guideline).
+- Reading comment texts, people behind reactions (`r_member_social` is closed by LinkedIn).
+- Metrics via API (`r_member_postAnalytics` requires the Community Management API → later extension).
+- Scraping, cookies, unofficial endpoints.
+- Multi-user operation / hosted server; no HTTP mode.
 
-## LinkedIn-Voraussetzungen
+## LinkedIn prerequisites
 
-- Eigene Developer-App, verknüpft mit einer LinkedIn-Page.
-- Produkte: „Sign In with LinkedIn using OpenID Connect“, „Share on LinkedIn“.
+- Own developer app, associated with a LinkedIn page.
+- Products: "Sign In with LinkedIn using OpenID Connect", "Share on LinkedIn".
 - Scopes: `openid profile email w_member_social`.
-- Redirect-URL: `http://localhost:8787/callback`.
-- Access-Token 60 Tage gültig, kein Refresh → erneutes `auth`.
-- Header `LinkedIn-Version: YYYYMM` konfigurierbar (Versionen laufen nach ca. 12 Monaten aus).
+- Redirect URL: `http://localhost:8787/callback`.
+- Access token valid for 60 days, no refresh → run `auth` again.
+- Header `LinkedIn-Version: YYYYMM` configurable (versions expire after about 12 months).
 
-## Architektur
+## Architecture
 
-- Ein Binary `linkedin-mcp`, Subcommands:
-  - `auth` – OAuth-Authorization-Code-Flow mit lokalem Callback, `state`-Prüfung; Token in System-Keyring.
-  - `serve` – MCP-Server über stdio (Standard).
-  - `status` – Token-Gültigkeit, Profil, DB-Pfad.
+- One binary `linkedin-mcp`, subcommands:
+  - `auth` – OAuth authorization code flow with local callback, `state` check; token in the system keyring.
+  - `serve` – MCP server over stdio (default).
+  - `status` – token validity, profile, DB path.
 - Crates: `rmcp`, `tokio`, `reqwest` (rustls), `oauth2`, `serde`/`serde_json`, `rusqlite`, `calamine`, `keyring`, `thiserror`, `tracing`.
-- Daten: SQLite unter `~/.local/share/linkedin-mcp/db.sqlite`; Konfiguration unter `~/.config/linkedin-mcp/config.toml`.
-- Netzwerk: ausschließlich `api.linkedin.com`, `www.linkedin.com` und von LinkedIn gelieferte Upload-URLs. Keine Telemetrie.
+- Data: SQLite at `~/.local/share/linkedin-mcp/db.sqlite`; configuration at `~/.config/linkedin-mcp/config.toml`.
+- Network: only `api.linkedin.com`, `www.linkedin.com` and upload URLs provided by LinkedIn. No telemetry.
 
 ## Tools
 
-| Tool | Zweck | Schreibt bei LinkedIn? |
+| Tool | Purpose | Writes to LinkedIn? |
 |---|---|---|
-| `get_profile` | Name, Person-URN; Verbindungstest | nein |
-| `prepare_post` | Entwurf anlegen, Vorschau + Hinweise zurückgeben | nein |
-| `publish_post` | Entwurf veröffentlichen (mit Bestätigung) | **ja** |
-| `discard_draft` | Entwurf verwerfen | nein |
-| `delete_post` | eigenen Beitrag löschen (mit Bestätigung) | **ja** |
-| `list_posts` | lokale Historie, filterbar nach Zeitraum/Hashtag | nein |
-| `import_analytics` | Analytics-Export (xlsx) einlesen | nein |
-| `post_stats` | Kennzahlen eines oder aller Beiträge | nein |
-| `hashtag_report` | Auswertung je Hashtag | nein |
+| `get_profile` | Name, person URN; connection test | no |
+| `prepare_post` | Create draft, return preview + hints | no |
+| `publish_post` | Publish draft (with confirmation) | **yes** |
+| `discard_draft` | Discard draft | no |
+| `delete_post` | Delete own post (with confirmation) | **yes** |
+| `list_posts` | Local history, filterable by period/hashtag | no |
+| `import_analytics` | Read analytics export (xlsx) | no |
+| `post_stats` | Metrics of one or all posts | no |
+| `hashtag_report` | Evaluation per hashtag | no |
 
 ### `prepare_post`
 
-- Eingabe: `text`; optional `link { url, title, description, thumbnail }` **oder** `image { path, alt_text }`; `visibility` (`PUBLIC` Standard, `CONNECTIONS`).
-- Hashtags aus `#wort` erkennen und als LinkedIn-Hashtags formatieren; übriger Text im „little text“-Format escapen.
-- Ausgabe: `draft_id`, Vorschau (Klartext wie er erscheint), erkannte Hashtags, Warnungen:
-  - Text > 3000 Zeichen (Fehler), Link-Karte ohne Thumbnail, mehr als 5 Hashtags,
-  - aktuelle Uhrzeit außerhalb 8–10 / 17–18:30 Uhr (Leitfaden; nur Hinweis).
-- Bilder/Thumbnails nur aus konfigurierten Verzeichnissen (Standard: `…/fumiX/Marketing/articles/`), Typ per Magic Bytes geprüft (JPEG, PNG, GIF). Keine URLs.
+- Input: `text`; optional `link { url, title, description, thumbnail }` **or** `image { path, alt_text }`; `visibility` (`PUBLIC` default, `CONNECTIONS`).
+- Detect hashtags from `#word` and format them as LinkedIn hashtags; escape the remaining text in "little text" format.
+- Output: `draft_id`, preview (plain text as it will appear), detected hashtags, warnings:
+  - text > 3000 characters (error), link card without thumbnail, more than 5 hashtags,
+  - current time outside 8–10 am / 5–6:30 pm (guideline; hint only).
+- Images/thumbnails only from configured directories (default: `…/fumiX/Marketing/articles/`), type checked via magic bytes (JPEG, PNG, GIF). No URLs.
 
 ### `publish_post`
 
-- Eingabe: `draft_id`.
-- Bestätigung per **MCP-Elicitation**: der Server zeigt dem Nutzer Vorschau und fragt direkt „Veröffentlichen?“. Ohne Elicitation-Unterstützung des Clients: Abbruch mit Fehlermeldung (kein stilles Posten).
-- Ablauf: Bild/Thumbnail über Images API hochladen → `POST /rest/posts` (bei Link: `content.article { source, title, description, thumbnail }`) → URN und URL speichern.
-- Ausgabe: Post-URN, Post-URL, Hinweis „Repost über Company-Page (Super-Admin)“.
+- Input: `draft_id`.
+- Confirmation via **MCP elicitation**: the server shows the user the preview and asks directly "Publish?". If the client does not support elicitation: abort with an error message (no silent posting).
+- Flow: upload image/thumbnail via the Images API → `POST /rest/posts` (for links: `content.article { source, title, description, thumbnail }`) → store URN and URL.
+- Output: post URN, post URL, hint "Repost via company page (super admin)".
 
 ### `import_analytics`
 
-- Eingabe: Pfad zur von LinkedIn exportierten Datei (Profil → Analysen → Beitragsimpressionen → Exportieren).
-- Gelesen wird nur das Blatt `NEUESTE BEITRÄGE` (engl. vermutlich „Latest posts“): je Beitrag URL, Impressions, erreichte Mitglieder, Reaktionen, Kommentare, geteilte Beiträge.
-- Nur Beiträge, die über den Server veröffentlicht wurden; alle anderen Zeilen und Blätter werden ignoriert.
-- Zuordnung: numerische ID aus der URL (`…-share-7529276882840838144-…`) = numerischer Teil der gespeicherten Post-URN.
-- Werte sind kumuliert seit Veröffentlichung → als Stand zum Exportende (aus Dateiname) speichern; erneuter Import desselben Stands überschreibt.
-- Export-Datei enthält Zielgruppendaten → nicht in Git.
+- Input: path to the file exported from LinkedIn (profile → analytics → post impressions → export).
+- Only the sheet `NEUESTE BEITRÄGE` (English presumably "Latest posts") is read: per post URL, impressions, members reached, reactions, comments, reposts.
+- Only posts published through the server; all other rows and sheets are ignored.
+- Matching: numeric ID from the URL (`…-share-7529276882840838144-…`) = numeric part of the stored post URN.
+- Values are cumulative since publication → store as of the export end date (from the file name); re-importing the same date overwrites.
+- The export file contains audience data → not in Git.
 
 ### `hashtag_report`
 
-- Je Hashtag: Anzahl Beiträge, Median Impressionen, Median Reaktionen, Engagement-Rate.
-- Kennzeichnung bei geringer Datenbasis (< 3 Beiträge).
-- Keine externen Popularitätsdaten (gibt es per API nicht).
+- Per hashtag: number of posts, median impressions, median reactions, engagement rate.
+- Flag when the data basis is small (< 3 posts).
+- No external popularity data (not available via API).
 
-## Datenmodell (SQLite)
+## Data model (SQLite)
 
 - `drafts(id, created_at, text, link_url, link_title, link_description, thumbnail_path, image_path, image_alt, visibility)`
 - `posts(urn, url, published_at, text, link_url, visibility)`
 - `post_hashtags(post_urn, tag)`
 - `metrics(post_urn, as_of, impressions, members_reached, reactions, comments, reposts)`
 
-## Fehlerbehandlung
+## Error handling
 
-- 401 / Token abgelaufen → Meldung „`linkedin-mcp auth` ausführen“; Warnung ab 7 Tage vor Ablauf in jedem Tool-Ergebnis.
-- 403 → Hinweis auf fehlendes Produkt/Scope.
-- 422 → LinkedIn-Fehlermeldung durchreichen (z. B. Textformat).
-- 429 → keine automatische Wiederholung beim Veröffentlichen (Doppelpost-Gefahr).
-- Kein Token, kein Client-Secret und kein Request-Body mit Token in Logs.
+- 401 / token expired → message "run `linkedin-mcp auth`"; warning in every tool result from 7 days before expiry.
+- 403 → hint about missing product/scope.
+- 422 → pass on LinkedIn's error message (e.g. text format).
+- 429 → no automatic retry when publishing (risk of duplicate posts).
+- No token, no client secret and no request body containing a token in logs.
 
-## Integration Skill `blog-article`
+## Integration with skill `blog-article`
 
-- Schritt 7: nach `fublog-cli publish` → `prepare_post` mit Artikel-URL, Titel, Teaser und Key Visual als Thumbnail → Nutzer prüft → `publish_post`.
-- Danach Erinnerung: Repost über die fumiX-Company-Page (manuell).
-- Wöchentlich (manuell): Analytics exportieren → `import_analytics` → `hashtag_report` beim Schreiben des nächsten Beitrags nutzen.
+- Step 7: after `fublog-cli publish` → `prepare_post` with article URL, title, teaser and key visual as thumbnail → user reviews → `publish_post`.
+- Afterwards reminder: repost via the fumiX company page (manual).
+- Weekly (manual): export analytics → `import_analytics` → use `hashtag_report` when writing the next post.
 
 ## Tests
 
-- Unit-Tests für Text-Escaping und Hashtag-Erkennung.
-- API-Client gegen Mock-Server (`wiremock`), inkl. Bild-Upload und Fehlerfälle.
-- `--dry-run` für `serve`: alles außer den schreibenden LinkedIn-Aufrufen.
+- Unit tests for text escaping and hashtag detection.
+- API client against a mock server (`wiremock`), including image upload and error cases.
+- `--dry-run` for `serve`: everything except the writing LinkedIn calls.
 
-## Implementierungshinweise
+## Implementation notes
 
-Aus dem Review von [vlpmedialtd/linkedin-mcp](https://github.com/vlpmedialtd/linkedin-mcp) (TypeScript, MIT, Commit `d580c69`) – als Referenz lesen, nicht kopieren:
+From the review of [vlpmedialtd/linkedin-mcp](https://github.com/vlpmedialtd/linkedin-mcp) (TypeScript, MIT, commit `d580c69`) – read as a reference, do not copy:
 
-- Header bei `/rest/*`: `Authorization: Bearer …`, `LinkedIn-Version: YYYYMM`, `X-Restli-Protocol-Version: 2.0.0`.
-- Person-URN: `GET /v2/userinfo` (unversioniert) → `urn:li:person:<sub>`.
-- `POST /rest/posts`: Body `author, commentary, visibility, distribution { feedDistribution: MAIN_FEED, targetEntities: [], thirdPartyDistributionChannels: [] }, lifecycleState: PUBLISHED, isReshareDisabledByAuthor: false`; Post-URN steht im Response-Header `x-restli-id`.
-- Link-Karte: LinkedIn liest die URL **nicht** selbst aus → `content.article { source, title, description, thumbnail: <image-URN> }` vollständig mitgeben (fehlt bei vlpmedialtd).
-- Bild-Upload: `POST /rest/images?action=initializeUpload` mit `{ initializeUploadRequest: { owner } }` → `PUT` der Bytes auf `uploadUrl` mit Bearer-Token → `image`-URN verwenden.
-- „little text“-Format: `\ | { } @ [ ] ( ) < > # * _ ~` mit `\` escapen; Hashtag als `{hashtag|\#|<tag>}`.
-- Kommentare/Reaktionen (falls später nötig): nur die unversionierten `/v2/socialActions/…`, `/v2/reactions` funktionieren mit `w_member_social`.
-- Lesen von Beiträgen/Kennzahlen per API scheitert mit 403 (`r_member_social` geschlossen, `r_member_postAnalytics` nur mit Community Management API).
-- Beispiel-Export für Tests: `fumiX/Marketing/AggregateAnalytics_…_2026-11-23_2026-11-29.xlsx` – enthält echte Daten, für Testfixtures nur das Blatt `NEUESTE BEITRÄGE` mit erfundenen Werten nachbauen.
+- Headers for `/rest/*`: `Authorization: Bearer …`, `LinkedIn-Version: YYYYMM`, `X-Restli-Protocol-Version: 2.0.0`.
+- Person URN: `GET /v2/userinfo` (unversioned) → `urn:li:person:<sub>`.
+- `POST /rest/posts`: body `author, commentary, visibility, distribution { feedDistribution: MAIN_FEED, targetEntities: [], thirdPartyDistributionChannels: [] }, lifecycleState: PUBLISHED, isReshareDisabledByAuthor: false`; the post URN is in the response header `x-restli-id`.
+- Link card: LinkedIn does **not** read the URL itself → pass `content.article { source, title, description, thumbnail: <image URN> }` in full (missing in vlpmedialtd).
+- Image upload: `POST /rest/images?action=initializeUpload` with `{ initializeUploadRequest: { owner } }` → `PUT` the bytes to `uploadUrl` with bearer token → use the `image` URN.
+- "Little text" format: escape `\ | { } @ [ ] ( ) < > # * _ ~` with `\`; hashtag as `{hashtag|\#|<tag>}`.
+- Comments/reactions (if needed later): only the unversioned `/v2/socialActions/…`, `/v2/reactions` work with `w_member_social`.
+- Reading posts/metrics via API fails with 403 (`r_member_social` closed, `r_member_postAnalytics` only with the Community Management API).
+- Sample export for tests: `fumiX/Marketing/AggregateAnalytics_…_2026-11-23_2026-11-29.xlsx` – contains real data; for test fixtures only rebuild the sheet `NEUESTE BEITRÄGE` with invented values.
 
-## Offene Fragen
+## Open questions
 
-- Unterstützt Claude Code MCP-Elicitation für stdio-Server zuverlässig? Sonst Alternative: Bestätigungscode, den nur der Nutzer sieht.
-- Erwähnung der Company-Page im Text (`@fumiX`) mit `w_member_social` möglich? Testen.
-- Repo-Ort (Vorschlag: `gitlab.fumix.net`, eigenes Projekt, nicht im `fumiX`-Dokumentenordner).
-- Antrag Community Management API für die fumiX Informatik GmbH & Co. KG (für API-Kennzahlen)?
+- Does Claude Code support MCP elicitation for stdio servers reliably? Otherwise alternative: a confirmation code that only the user sees. **Resolved:** confirmed working in Claude Code.
+- Is mentioning the company page in the text (`@fumiX`) possible with `w_member_social`? To be tested.
+- Repo location (proposal: `gitlab.fumix.net`, own project, not in the `fumiX` documents folder). **Resolved:** `github.com/fumiX/linkedin-mcp`.
+- Apply for the Community Management API for fumiX Informatik GmbH & Co. KG (for API metrics)?
 
-## Später
+## Later
 
-- Scheduling (`publish-due` per systemd-Timer).
-- Kennzahlen per API nach Freigabe der Community Management API.
-- Mehrere Mitarbeiter (je eigener Token, gemeinsame App).
+- Scheduling (`publish-due` via systemd timer).
+- Metrics via API once the Community Management API is approved.
+- Multiple employees (each with their own token, shared app).
