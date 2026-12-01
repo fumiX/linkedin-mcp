@@ -74,7 +74,7 @@ async fn harness(elicitation: bool, answer: Answer, dry_run: bool) -> Harness {
     Mock::given(method("GET"))
         .and(path("/v2/userinfo"))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({
-            "sub": "abc", "name": "Max Muster"
+            "sub": "abc", "name": "Jane Doe"
         })))
         .mount(&mock)
         .await;
@@ -170,18 +170,18 @@ fn post_count(h: &Harness) -> usize {
 async fn publishes_after_confirmation() {
     let h = harness(true, Answer::Yes, false).await;
     mount_post(&h, 1).await;
-    let id = prepare(&h, json!({ "text": "Neuer Artikel #Rust #MCP" })).await;
+    let id = prepare(&h, json!({ "text": "New article #Rust #MCP" })).await;
 
     let r = call(&h, "publish_post", json!({ "draft_id": id })).await;
     let v = json_of(&r);
     assert_eq!(v["published"], true);
     assert_eq!(v["post_urn"], "urn:li:share:7000000000000000001");
-    assert!(v["hint"].as_str().unwrap().contains("Company-Page"));
+    assert!(v["hint"].as_str().unwrap().contains("company page"));
 
     let prompts = h.prompts.lock().unwrap().clone();
     assert_eq!(prompts.len(), 1);
     assert!(
-        prompts[0].contains("Neuer Artikel #Rust #MCP"),
+        prompts[0].contains("New article #Rust #MCP"),
         "{}",
         prompts[0]
     );
@@ -205,7 +205,7 @@ async fn publishes_after_confirmation() {
     let body: Value = serde_json::from_slice(&post_req.body).unwrap();
     assert_eq!(
         body["commentary"],
-        "Neuer Artikel {hashtag|\\#|Rust} {hashtag|\\#|MCP}"
+        "New article {hashtag|\\#|Rust} {hashtag|\\#|MCP}"
     );
     assert_eq!(body["author"], "urn:li:person:abc");
 }
@@ -215,7 +215,7 @@ async fn declined_confirmation_posts_nothing() {
     for answer in [Answer::Decline, Answer::UncheckedAccept] {
         let h = harness(true, answer, false).await;
         mount_post(&h, 0).await;
-        let id = prepare(&h, json!({ "text": "Hallo" })).await;
+        let id = prepare(&h, json!({ "text": "Hello" })).await;
         let v = json_of(&call(&h, "publish_post", json!({ "draft_id": id })).await);
         assert_eq!(v["published"], false);
         assert_eq!(post_count(&h), 0);
@@ -228,10 +228,10 @@ async fn declined_confirmation_posts_nothing() {
 async fn client_without_elicitation_cannot_publish() {
     let h = harness(false, Answer::Yes, false).await;
     mount_post(&h, 0).await;
-    let id = prepare(&h, json!({ "text": "Hallo" })).await;
+    let id = prepare(&h, json!({ "text": "Hello" })).await;
     let r = call(&h, "publish_post", json!({ "draft_id": id })).await;
     assert_eq!(r.is_error, Some(true));
-    assert!(text(&r).contains("Elicitation"), "{}", text(&r));
+    assert!(text(&r).contains("elicitation"), "{}", text(&r));
     assert_eq!(post_count(&h), 0);
 }
 
@@ -244,8 +244,8 @@ async fn dry_run_sends_nothing() {
     let id = prepare(
         &h,
         json!({
-            "text": "Artikel",
-            "link": { "url": "https://fumix.de/blog/a", "title": "A", "thumbnail": png.to_str().unwrap() }
+            "text": "Article",
+            "link": { "url": "https://example.com/blog/a", "title": "A", "thumbnail": png.to_str().unwrap() }
         }),
     )
     .await;
@@ -253,7 +253,7 @@ async fn dry_run_sends_nothing() {
     assert_eq!(v["dry_run"], true);
     assert_eq!(
         v["request_body"]["content"]["article"]["source"],
-        "https://fumix.de/blog/a"
+        "https://example.com/blog/a"
     );
     assert_eq!(post_count(&h), 0);
     let reqs = h.mock.received_requests().await.unwrap();
@@ -270,13 +270,13 @@ async fn prepare_validates_and_warns() {
     let r = call(
         &h,
         "prepare_post",
-        json!({ "text": "#a1 #b #c #d #e #f", "link": { "url": "https://fumix.de", "title": "T" } }),
+        json!({ "text": "#a1 #b #c #d #e #f", "link": { "url": "https://example.com", "title": "T" } }),
     )
     .await;
     let v = json_of(&r);
     let warnings = v["warnings"].to_string();
-    assert!(warnings.contains("ohne Thumbnail"), "{warnings}");
-    assert!(warnings.contains("6 Hashtags"), "{warnings}");
+    assert!(warnings.contains("without thumbnail"), "{warnings}");
+    assert!(warnings.contains("6 hashtags"), "{warnings}");
 
     let r = call(
         &h,
@@ -301,7 +301,7 @@ async fn delete_requires_confirmation_and_own_post() {
     let r = call(&h, "delete_post", json!({ "post_urn": "urn:li:share:1" })).await;
     assert_eq!(r.is_error, Some(true));
 
-    let id = prepare(&h, json!({ "text": "Hallo" })).await;
+    let id = prepare(&h, json!({ "text": "Hello" })).await;
     json_of(&call(&h, "publish_post", json!({ "draft_id": id })).await);
     let v = json_of(
         &call(

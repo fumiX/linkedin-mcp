@@ -15,7 +15,7 @@ use linkedin_mcp::server::{AppState, LinkedInServer, TokenSource};
 #[derive(Parser)]
 #[command(
     version,
-    about = "MCP-Server zum Posten auf dem persönlichen LinkedIn-Profil"
+    about = "MCP server for posting to your personal LinkedIn profile"
 )]
 struct Cli {
     #[command(subcommand)]
@@ -24,21 +24,21 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
-    /// Bei LinkedIn anmelden (OAuth) und Token im System-Keyring speichern.
+    /// Log in to LinkedIn (OAuth) and store the token in the system keyring.
     Auth {
-        /// Browser nicht automatisch öffnen.
+        /// Do not open the browser automatically.
         #[arg(long)]
         no_browser: bool,
     },
-    /// MCP-Server über stdio starten (Standard).
+    /// Start the MCP server over stdio (default).
     Serve {
-        /// Alles ausführen außer den schreibenden LinkedIn-Aufrufen.
+        /// Run everything except the writing LinkedIn calls.
         #[arg(long)]
         dry_run: bool,
     },
-    /// Token-Gültigkeit, Profil und Pfade anzeigen.
+    /// Show token validity, profile and paths.
     Status,
-    /// Gespeicherten Token aus dem Keyring entfernen.
+    /// Remove the stored token from the keyring.
     Logout,
 }
 
@@ -58,10 +58,10 @@ async fn main() {
         Command::Auth { no_browser } => cmd_auth(!no_browser).await,
         Command::Serve { dry_run } => cmd_serve(dry_run).await,
         Command::Status => cmd_status().await,
-        Command::Logout => auth::delete_token().map(|()| eprintln!("Token entfernt.")),
+        Command::Logout => auth::delete_token().map(|()| eprintln!("Token removed.")),
     };
     if let Err(e) = result {
-        eprintln!("Fehler: {e}");
+        eprintln!("Error: {e}");
         std::process::exit(1);
     }
 }
@@ -72,7 +72,7 @@ async fn cmd_auth(open_browser: bool) -> Result<()> {
     let api = LinkedIn::new(cfg.linkedin_version.clone());
     let profile = api.userinfo(&token.access_token).await?;
     eprintln!(
-        "Angemeldet als {} ({}). Token gültig bis {}.",
+        "Logged in as {} ({}). Token valid until {}.",
         profile.name.as_deref().unwrap_or("?"),
         profile.urn,
         token.expires_at.format("%Y-%m-%d")
@@ -88,45 +88,43 @@ async fn cmd_serve(dry_run: bool) -> Result<()> {
     let service = LinkedInServer::new(state)
         .serve(rmcp::transport::stdio())
         .await
-        .map_err(|e| {
-            linkedin_mcp::error::Error::Invalid(format!("MCP-Start fehlgeschlagen: {e}"))
-        })?;
+        .map_err(|e| linkedin_mcp::error::Error::Invalid(format!("MCP start failed: {e}")))?;
     service
         .waiting()
         .await
-        .map_err(|e| linkedin_mcp::error::Error::Invalid(format!("MCP-Server beendet: {e}")))?;
+        .map_err(|e| linkedin_mcp::error::Error::Invalid(format!("MCP server terminated: {e}")))?;
     Ok(())
 }
 
 async fn cmd_status() -> Result<()> {
     let cfg = Config::load()?;
-    println!("Konfiguration: {}", config::config_path().display());
-    println!("Datenbank:     {}", cfg.db_path().display());
+    println!("Configuration: {}", config::config_path().display());
+    println!("Database:      {}", cfg.db_path().display());
     println!("LinkedIn-Version: {}", cfg.linkedin_version);
     println!(
-        "Client-ID:     {}",
+        "Client ID:     {}",
         if cfg.client_id.is_some() {
-            "gesetzt"
+            "set"
         } else {
-            "FEHLT"
+            "MISSING"
         }
     );
     for d in cfg.media_dirs() {
-        let ok = if d.is_dir() { "" } else { " (existiert nicht)" };
-        println!("Medienordner:  {}{ok}", d.display());
+        let ok = if d.is_dir() { "" } else { " (does not exist)" };
+        println!("Media dir:     {}{ok}", d.display());
     }
     match auth::load_token()? {
-        None => println!("Token:         keiner – `linkedin-mcp auth` ausführen"),
+        None => println!("Token:         none – run `linkedin-mcp auth`"),
         Some(t) => {
             let now = Utc::now();
             if t.is_expired(now) {
                 println!(
-                    "Token:         abgelaufen am {}",
+                    "Token:         expired on {}",
                     t.expires_at.format("%Y-%m-%d")
                 );
             } else {
                 println!(
-                    "Token:         gültig bis {} ({} Tage)",
+                    "Token:         valid until {} ({} days)",
                     t.expires_at.format("%Y-%m-%d"),
                     t.days_left(now)
                 );
@@ -136,11 +134,11 @@ async fn cmd_status() -> Result<()> {
                 let api = LinkedIn::new(cfg.linkedin_version.clone());
                 match api.userinfo(&t.access_token).await {
                     Ok(p) => println!(
-                        "Profil:        {} ({})",
+                        "Profile:       {} ({})",
                         p.name.as_deref().unwrap_or("?"),
                         p.urn
                     ),
-                    Err(e) => println!("Profil:        Fehler: {e}"),
+                    Err(e) => println!("Profile:       error: {e}"),
                 }
             }
         }

@@ -25,7 +25,7 @@ const HEADER: &[&str] = &[
 ];
 
 fn url(id: &str) -> String {
-    format!("https://www.linkedin.com/posts/max-muster-1_thema-share-{id}-AbCd")
+    format!("https://www.linkedin.com/posts/jane-doe-1_thema-share-{id}-AbCd")
 }
 
 /// Rows: (post id, impressions, reached, reactions, comments, reposts).
@@ -101,7 +101,7 @@ fn imports_only_own_posts_and_reports_hashtags() {
 
     let file = write_export(
         dir.path(),
-        "AggregateAnalytics_Max Muster_2026-11-23_2026-11-29.xlsx",
+        "AggregateAnalytics_Jane Doe_2026-11-23_2026-11-29.xlsx",
         &[
             ("7000000000000000001", 400, 300, 10, 2, 1),
             ("7000000000000000002", 100, 80, 2, 0, 0),
@@ -134,7 +134,7 @@ fn imports_only_own_posts_and_reports_hashtags() {
     // Re-importing the same date overwrites; a later date adds a snapshot.
     let file2 = write_export(
         dir.path(),
-        "AggregateAnalytics_Max Muster_2026-11-23_2026-11-29 (1).xlsx",
+        "AggregateAnalytics_Jane Doe_2026-11-23_2026-11-29 (1).xlsx",
         &[("7000000000000000001", 450, 310, 11, 2, 1)],
     );
     assert!(analytics::as_of_from_filename(&file2).is_none());

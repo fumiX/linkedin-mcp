@@ -199,10 +199,10 @@ impl LinkedIn {
             .await?;
         let init: Init = check(resp).await?.json().await?;
         let upload_url = Url::parse(&init.value.upload_url)
-            .map_err(|_| ApiError::Unexpected("ungültige uploadUrl".into()))?;
+            .map_err(|_| ApiError::Unexpected("invalid uploadUrl".into()))?;
         if !self.is_allowed_upload_host(&upload_url) {
             return Err(ApiError::Unexpected(format!(
-                "uploadUrl zeigt auf nicht erlaubten Host {:?}",
+                "uploadUrl points to a host that is not allowed: {:?}",
                 upload_url.host_str()
             )));
         }
@@ -243,7 +243,7 @@ impl LinkedIn {
             .map(str::to_string)
             .ok_or_else(|| {
                 ApiError::Unexpected(
-                    "Beitrag angelegt, aber kein x-restli-id-Header in der Antwort".into(),
+                    "post created, but no x-restli-id header in the response".into(),
                 )
             })
     }
@@ -296,11 +296,11 @@ mod tests {
     fn article_body() {
         let body = build_post_body(
             "urn:li:person:abc",
-            "Hallo",
+            "Hello",
             Visibility::Public,
             Some(&PostContent::Article {
-                source: "https://fumix.de/blog/x".into(),
-                title: "Titel".into(),
+                source: "https://example.com/blog/x".into(),
+                title: "Title".into(),
                 description: Some("Teaser".into()),
                 thumbnail: Some("urn:li:image:1".into()),
             }),

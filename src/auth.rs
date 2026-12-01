@@ -60,10 +60,10 @@ impl Token {
     /// Warning text if the token expires soon, `None` otherwise.
     pub fn expiry_warning(&self, now: DateTime<Utc>) -> Option<String> {
         if self.is_expired(now) {
-            Some("Token abgelaufen – `linkedin-mcp auth` ausführen.".into())
+            Some("Token expired – run `linkedin-mcp auth`.".into())
         } else if self.expires_at - now <= chrono::Duration::days(EXPIRY_WARNING_DAYS) {
             Some(format!(
-                "Token läuft am {} ab (in {} Tag(en)) – rechtzeitig `linkedin-mcp auth` ausführen.",
+                "Token expires on {} (in {} day(s)) – run `linkedin-mcp auth` in time.",
                 self.expires_at.format("%Y-%m-%d"),
                 self.days_left(now)
             ))
@@ -89,7 +89,7 @@ pub fn load_token() -> Result<Option<Token>> {
     match get_entry(KEYRING_TOKEN)? {
         Some(s) => serde_json::from_str(&s)
             .map(Some)
-            .map_err(|_| Error::Keyring("gespeicherter Token ist unlesbar".into())),
+            .map_err(|_| Error::Keyring("stored token is unreadable".into())),
         None => Ok(None),
     }
 }
@@ -119,14 +119,13 @@ fn client_secret(interactive: bool) -> Result<String> {
         return Ok(s);
     }
     if !interactive {
-        return Err(Error::Config("Client-Secret fehlt".into()));
+        return Err(Error::Config("client secret missing".into()));
     }
-    let s = rpassword::prompt_password(
-        "Client Secret der LinkedIn-App (wird im Keyring gespeichert): ",
-    )?;
+    let s =
+        rpassword::prompt_password("Client secret of the LinkedIn app (stored in the keyring): ")?;
     let s = s.trim().to_string();
     if s.is_empty() {
-        return Err(Error::Config("kein Client-Secret eingegeben".into()));
+        return Err(Error::Config("no client secret entered".into()));
     }
     entry(KEYRING_SECRET)?
         .set_password(&s)
@@ -138,7 +137,7 @@ fn client_secret(interactive: bool) -> Result<String> {
 pub async fn run_auth_flow(cfg: &Config, open_browser: bool) -> Result<Token> {
     let client_id = cfg.client_id.clone().ok_or_else(|| {
         Error::Config(format!(
-            "`client_id` fehlt in {}. Beispiel:\n{}",
+            "`client_id` missing in {}. Example:\n{}",
             crate::config::config_path().display(),
             crate::config::EXAMPLE_CONFIG
         ))
@@ -163,7 +162,7 @@ pub async fn run_auth_flow(cfg: &Config, open_browser: bool) -> Result<Token> {
     // Bind before showing the URL so the callback can't race us.
     let listener = TcpListener::bind(("127.0.0.1", cfg.redirect_port)).await?;
 
-    eprintln!("Bitte im Browser bei LinkedIn anmelden und den Zugriff erlauben:\n\n  {auth_url}\n");
+    eprintln!("Please log in to LinkedIn in the browser and allow access:\n\n  {auth_url}\n");
     if open_browser {
         let _ = std::process::Command::new("xdg-open")
             .arg(auth_url.as_str())
@@ -177,7 +176,7 @@ pub async fn run_auth_flow(cfg: &Config, open_browser: bool) -> Result<Token> {
         wait_for_callback(&listener, csrf.secret()),
     )
     .await
-    .map_err(|_| Error::Invalid("Keine Antwort von LinkedIn innerhalb von 5 Minuten.".into()))??;
+    .map_err(|_| Error::Invalid("No response from LinkedIn within 5 minutes.".into()))??;
 
     let http = oauth2::reqwest::ClientBuilder::new()
         // Don't follow redirects (SSRF protection, as recommended by oauth2).
@@ -190,7 +189,7 @@ pub async fn run_auth_flow(cfg: &Config, open_browser: bool) -> Result<Token> {
         .await
         .map_err(|e| {
             Error::Invalid(format!(
-                "Token-Austausch fehlgeschlagen: {}",
+                "Token exchange failed: {}",
                 describe_token_error(&e)
             ))
         })?;
@@ -221,8 +220,8 @@ fn describe_token_error<RE: std::error::Error + 'static>(
             }
             s
         }
-        oauth2::RequestTokenError::Request(_) => "Netzwerkfehler".into(),
-        oauth2::RequestTokenError::Parse(_, _) => "unerwartete Antwort von LinkedIn".into(),
+        oauth2::RequestTokenError::Request(_) => "network error".into(),
+        oauth2::RequestTokenError::Parse(_, _) => "unexpected response from LinkedIn".into(),
         oauth2::RequestTokenError::Other(s) => s.clone(),
     }
 }
@@ -241,11 +240,11 @@ async fn wait_for_callback(listener: &TcpListener, expected_state: &str) -> Resu
             .unwrap_or("")
             .to_string();
         let Ok(url) = url::Url::parse(&format!("http://localhost{target}")) else {
-            respond(&mut sock, 400, "Ungültige Anfrage").await;
+            respond(&mut sock, 400, "Invalid request").await;
             continue;
         };
         if url.path() != "/callback" {
-            respond(&mut sock, 404, "Nicht gefunden").await;
+            respond(&mut sock, 404, "Not found").await;
             continue;
         }
         let param = |k: &str| {
@@ -254,36 +253,26 @@ async fn wait_for_callback(listener: &TcpListener, expected_state: &str) -> Resu
                 .map(|(_, v)| v.into_owned())
         };
         if param("state").as_deref() != Some(expected_state) {
-            respond(
-                &mut sock,
-                400,
-                "Ungültiger state-Parameter – Anmeldung abgebrochen.",
-            )
-            .await;
+            respond(&mut sock, 400, "Invalid state parameter – login aborted.").await;
             return Err(Error::Invalid(
-                "OAuth-Callback mit falschem state-Parameter (möglicher CSRF-Versuch).".into(),
+                "OAuth callback with wrong state parameter (possible CSRF attempt).".into(),
             ));
         }
         if let Some(err) = param("error") {
             let desc = param("error_description").unwrap_or_default();
-            respond(
-                &mut sock,
-                400,
-                "Anmeldung abgelehnt. Das Fenster kann geschlossen werden.",
-            )
-            .await;
+            respond(&mut sock, 400, "Login declined. You can close this window.").await;
             return Err(Error::Invalid(format!(
-                "LinkedIn hat die Anmeldung abgelehnt: {err} {desc}"
+                "LinkedIn declined the login: {err} {desc}"
             )));
         }
         let Some(code) = param("code") else {
-            respond(&mut sock, 400, "Kein Code erhalten").await;
-            return Err(Error::Invalid("OAuth-Callback ohne `code`".into()));
+            respond(&mut sock, 400, "No code received").await;
+            return Err(Error::Invalid("OAuth callback without `code`".into()));
         };
         respond(
             &mut sock,
             200,
-            "Anmeldung erfolgreich. Das Fenster kann geschlossen werden.",
+            "Login successful. You can close this window.",
         )
         .await;
         return Ok(code);
@@ -330,7 +319,7 @@ mod tests {
         };
         assert!(mk(30).expiry_warning(now).is_none());
         assert!(mk(6).expiry_warning(now).is_some());
-        assert!(mk(-1).expiry_warning(now).unwrap().contains("abgelaufen"));
+        assert!(mk(-1).expiry_warning(now).unwrap().contains("expired"));
     }
 
     #[tokio::test]

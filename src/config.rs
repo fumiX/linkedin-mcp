@@ -10,7 +10,7 @@ use crate::error::{Error, Result};
 /// so this must be bumped regularly or overridden in the config file.
 pub const DEFAULT_LINKEDIN_VERSION: &str = "202610";
 pub const DEFAULT_REDIRECT_PORT: u16 = 8787;
-const DEFAULT_MEDIA_DIR: &str = "~/Dokumente/fumiX/Marketing/articles";
+const DEFAULT_MEDIA_DIR: &str = "~/Pictures/linkedin";
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -76,7 +76,7 @@ impl Config {
         let v = &self.linkedin_version;
         if v.len() != 6 || !v.chars().all(|c| c.is_ascii_digit()) {
             return Err(Error::Config(format!(
-                "linkedin_version muss das Format YYYYMM haben, ist aber {v:?}"
+                "linkedin_version must have the format YYYYMM, but is {v:?}"
             )));
         }
         Ok(())
@@ -132,9 +132,9 @@ pub fn expand_tilde(p: &str) -> PathBuf {
 }
 
 pub const EXAMPLE_CONFIG: &str = r#"# ~/.config/linkedin-mcp/config.toml
-client_id = "<Client ID der LinkedIn-App>"
+client_id = "<client ID of the LinkedIn app>"
 linkedin_version = "202610"
-media_dirs = ["~/Dokumente/fumiX/Marketing/articles"]
+media_dirs = ["~/Pictures/linkedin"]
 redirect_port = 8787
 "#;
 

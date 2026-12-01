@@ -4,3 +4,6 @@
 *.xls
 *.sqlite
 .claude/settings.local.json
+
+# Organization-specific notes, kept out of the public repository
+/local/

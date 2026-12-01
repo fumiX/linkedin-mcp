@@ -108,7 +108,7 @@ fn find_col(header: &[String], names: &[&str]) -> Result<usize> {
     header
         .iter()
         .position(|h| names.contains(&h.to_lowercase().as_str()))
-        .ok_or_else(|| Error::Analytics(format!("Spalte {:?} nicht gefunden", names[0])))
+        .ok_or_else(|| Error::Analytics(format!("column {:?} not found", names[0])))
 }
 
 /// Read the latest-posts sheet of an export file.
@@ -121,7 +121,7 @@ pub fn read_export(path: &Path) -> Result<Vec<ExportRow>> {
         .find(|n| SHEET_NAMES.iter().any(|s| s.eq_ignore_ascii_case(n.trim())))
         .ok_or_else(|| {
             Error::Analytics(format!(
-                "Blatt {:?} nicht gefunden – ist das der Export unter Analysen → Beitragsimpressionen?",
+                "sheet {:?} not found – is this the export from Analytics → Post impressions?",
                 SHEET_NAMES[0]
             ))
         })?;
@@ -133,7 +133,7 @@ pub fn read_export(path: &Path) -> Result<Vec<ExportRow>> {
     // The header row is the first row containing a URL column.
     let header: Vec<String> = loop {
         let Some(r) = rows.next() else {
-            return Err(Error::Analytics("Kopfzeile nicht gefunden".into()));
+            return Err(Error::Analytics("header row not found".into()));
         };
         let h: Vec<String> = r.iter().map(cell_str).collect();
         if h.iter()
@@ -183,12 +183,12 @@ pub struct ImportSummary {
 pub fn import(db: &Db, path: &Path, as_of: Option<String>) -> Result<ImportSummary> {
     let as_of = match as_of {
         Some(d) => chrono::NaiveDate::parse_from_str(&d, "%Y-%m-%d")
-            .map_err(|_| Error::Invalid(format!("as_of {d:?} ist kein Datum (YYYY-MM-DD)")))?
+            .map_err(|_| Error::Invalid(format!("as_of {d:?} is not a date (YYYY-MM-DD)")))?
             .format("%Y-%m-%d")
             .to_string(),
         None => as_of_from_filename(path).ok_or_else(|| {
             Error::Invalid(
-                "Stichtag nicht aus dem Dateinamen ablesbar – bitte `as_of` (YYYY-MM-DD) angeben."
+                "Cannot derive the reference date from the file name – please pass `as_of` (YYYY-MM-DD)."
                     .into(),
             )
         })?,
@@ -313,7 +313,7 @@ mod tests {
 
     #[test]
     fn parses_as_of() {
-        let p = Path::new("/x/AggregateAnalytics_Max Muster_2026-11-23_2026-11-29.xlsx");
+        let p = Path::new("/x/AggregateAnalytics_Jane Doe_2026-11-23_2026-11-29.xlsx");
         assert_eq!(as_of_from_filename(p).as_deref(), Some("2026-11-29"));
         assert_eq!(as_of_from_filename(Path::new("export.xlsx")), None);
     }
@@ -322,7 +322,7 @@ mod tests {
     fn extracts_post_ids() {
         assert_eq!(
             post_id_from_url(
-                "https://www.linkedin.com/posts/max-muster-123_rust-share-7529276882840838144-AbCd"
+                "https://www.linkedin.com/posts/jane-doe-123_rust-share-7529276882840838144-AbCd"
             )
             .as_deref(),
             Some("7529276882840838144")

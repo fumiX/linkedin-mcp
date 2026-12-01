@@ -1,8 +1,8 @@
 # Spec: LinkedIn MCP Server (Rust)
 
 - **Status:** Draft, 2026-11-29
-- **Purpose:** Post content (mainly fuBlog articles) from the personal LinkedIn profile via Claude Code, keep a history of own posts, evaluate metrics, support the choice of hashtags.
-- **Context:** Guideline [Sales wiki LinkedIn](https://redmine.fumix.de/projects/vertrieb/wiki/LinkedIn) (post personally → company page reposts), skill `blog-article` step 7.
+- **Purpose:** Post content (e.g. blog articles) from the personal LinkedIn profile via Claude Code, keep a history of own posts, evaluate metrics, support the choice of hashtags.
+- **Context:** Posting happens from the personal profile; a company page may repost manually.
 
 ## Goals
 
@@ -14,7 +14,7 @@
 ## Non-goals (for now)
 
 - Scheduled posting – possibly later.
-- Posting or reposting as a company page (stays manual, see guideline).
+- Posting or reposting as a company page (stays manual).
 - Reading comment texts, people behind reactions (`r_member_social` is closed by LinkedIn).
 - Metrics via API (`r_member_postAnalytics` requires the Community Management API → later extension).
 - Scraping, cookies, unofficial endpoints.
@@ -59,15 +59,15 @@
 - Detect hashtags from `#word` and format them as LinkedIn hashtags; escape the remaining text in "little text" format.
 - Output: `draft_id`, preview (plain text as it will appear), detected hashtags, warnings:
   - text > 3000 characters (error), link card without thumbnail, more than 5 hashtags,
-  - current time outside 8–10 am / 5–6:30 pm (guideline; hint only).
-- Images/thumbnails only from configured directories (default: `…/fumiX/Marketing/articles/`), type checked via magic bytes (JPEG, PNG, GIF). No URLs.
+  - current time outside the recommended posting windows 8–10 am / 5–6:30 pm (hint only).
+- Images/thumbnails only from configured directories (default: `~/Pictures/linkedin`), type checked via magic bytes (JPEG, PNG, GIF). No URLs.
 
 ### `publish_post`
 
 - Input: `draft_id`.
 - Confirmation via **MCP elicitation**: the server shows the user the preview and asks directly "Publish?". If the client does not support elicitation: abort with an error message (no silent posting).
 - Flow: upload image/thumbnail via the Images API → `POST /rest/posts` (for links: `content.article { source, title, description, thumbnail }`) → store URN and URL.
-- Output: post URN, post URL, hint "Repost via company page (super admin)".
+- Output: post URN, post URL, hint to repost via the company page if desired.
 
 ### `import_analytics`
 
@@ -99,11 +99,11 @@
 - 429 → no automatic retry when publishing (risk of duplicate posts).
 - No token, no client secret and no request body containing a token in logs.
 
-## Integration with skill `blog-article`
+## Typical workflow
 
-- Step 7: after `fublog-cli publish` → `prepare_post` with article URL, title, teaser and key visual as thumbnail → user reviews → `publish_post`.
-- Afterwards reminder: repost via the fumiX company page (manual).
-- Weekly (manual): export analytics → `import_analytics` → use `hashtag_report` when writing the next post.
+- After publishing a blog article: `prepare_post` with article URL, title, teaser and key visual as thumbnail → user reviews → `publish_post`.
+- Afterwards, optionally repost via the company page (manual).
+- Regularly (manual): export analytics → `import_analytics` → use `hashtag_report` when writing the next post.
 
 ## Tests
 
@@ -123,14 +123,13 @@ From the review of [vlpmedialtd/linkedin-mcp](https://github.com/vlpmedialtd/lin
 - "Little text" format: escape `\ | { } @ [ ] ( ) < > # * _ ~` with `\`; hashtag as `{hashtag|\#|<tag>}`.
 - Comments/reactions (if needed later): only the unversioned `/v2/socialActions/…`, `/v2/reactions` work with `w_member_social`.
 - Reading posts/metrics via API fails with 403 (`r_member_social` closed, `r_member_postAnalytics` only with the Community Management API).
-- Sample export for tests: `fumiX/Marketing/AggregateAnalytics_…_2026-11-23_2026-11-29.xlsx` – contains real data; for test fixtures only rebuild the sheet `NEUESTE BEITRÄGE` with invented values.
+- Real analytics exports contain personal and audience data; test fixtures only rebuild the sheet `NEUESTE BEITRÄGE` with invented values.
 
 ## Open questions
 
 - Does Claude Code support MCP elicitation for stdio servers reliably? Otherwise alternative: a confirmation code that only the user sees. **Resolved:** confirmed working in Claude Code.
-- Is mentioning the company page in the text (`@fumiX`) possible with `w_member_social`? To be tested.
-- Repo location (proposal: `gitlab.fumix.net`, own project, not in the `fumiX` documents folder). **Resolved:** `github.com/fumiX/linkedin-mcp`.
-- Apply for the Community Management API for fumiX Informatik GmbH & Co. KG (for API metrics)?
+- Is mentioning a company page in the text (`@company`) possible with `w_member_social`? To be tested.
+- Apply for the Community Management API (for API metrics)?
 
 ## Later
 

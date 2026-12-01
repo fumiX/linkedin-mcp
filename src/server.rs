@@ -27,8 +27,8 @@ use crate::linkedin::{self, LinkedIn, PostContent, Profile, Visibility};
 use crate::media;
 use crate::text::{self, MAX_POST_CHARS, MAX_RECOMMENDED_HASHTAGS};
 
-const REPOST_HINT: &str = "Nicht vergessen: Beitrag über die fumiX-Company-Page reposten \
-     (manuell, erfordert Super-Admin-Rechte).";
+const REPOST_HINT: &str = "If the post should also reach your company's followers, repost it via the \
+     company page (manually; requires page admin rights).";
 
 /// Where access tokens come from.
 pub enum TokenSource {
@@ -152,7 +152,7 @@ pub struct PostStatsParams {
 /// Confirmation form shown to the user via MCP elicitation.
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
 pub struct Confirm {
-    /// Ja – jetzt ausführen.
+    /// Yes – do it now.
     pub confirm: bool,
 }
 rmcp::elicit_safe!(Confirm);
@@ -168,11 +168,11 @@ fn date_param(name: &str, v: &Option<String>) -> Result<Option<String>> {
         None => Ok(None),
         Some(s) => chrono::NaiveDate::parse_from_str(s, "%Y-%m-%d")
             .map(|d| Some(d.format("%Y-%m-%d").to_string()))
-            .map_err(|_| Error::Invalid(format!("`{name}` muss ein Datum YYYY-MM-DD sein"))),
+            .map_err(|_| Error::Invalid(format!("`{name}` must be a date YYYY-MM-DD"))),
     }
 }
 
-/// Recommended posting windows (Leitfaden): 8–10 Uhr and 17–18:30 Uhr.
+/// Recommended posting windows: 8–10 am and 5–6:30 pm local time.
 pub fn in_posting_window(t: NaiveTime) -> bool {
     let hm = |h, m| NaiveTime::from_hms_opt(h, m, 0).expect("valid time");
     (t >= hm(8, 0) && t < hm(10, 0)) || (t >= hm(17, 0) && t <= hm(18, 30))
@@ -183,28 +183,28 @@ fn preview(d: &Draft) -> String {
     let mut s = String::new();
     s.push_str(&d.text);
     if let Some(url) = &d.link_url {
-        s.push_str("\n\n[Link-Karte]\n");
+        s.push_str("\n\n[Link card]\n");
         s.push_str(&format!(
-            "  Titel: {}\n",
+            "  Title: {}\n",
             d.link_title.as_deref().unwrap_or("")
         ));
         if let Some(desc) = &d.link_description {
-            s.push_str(&format!("  Beschreibung: {desc}\n"));
+            s.push_str(&format!("  Description: {desc}\n"));
         }
         s.push_str(&format!("  URL: {url}\n"));
         match &d.thumbnail_path {
             Some(t) => s.push_str(&format!("  Thumbnail: {t}\n")),
-            None => s.push_str("  Thumbnail: – (keins)\n"),
+            None => s.push_str("  Thumbnail: – (none)\n"),
         }
     }
     if let Some(img) = &d.image_path {
-        s.push_str(&format!("\n\n[Bild] {img}"));
+        s.push_str(&format!("\n\n[Image] {img}"));
         if let Some(alt) = &d.image_alt {
-            s.push_str(&format!(" (Alt-Text: {alt})"));
+            s.push_str(&format!(" (alt text: {alt})"));
         }
         s.push('\n');
     }
-    s.push_str(&format!("\nSichtbarkeit: {}", d.visibility));
+    s.push_str(&format!("\nVisibility: {}", d.visibility));
     s
 }
 
@@ -283,7 +283,7 @@ impl LinkedInServer {
         match self.token().await {
             Ok(t) => t.expiry_warning(Utc::now()).into_iter().collect(),
             Err(Error::NotAuthenticated) => {
-                vec!["Kein gültiger LinkedIn-Token – `linkedin-mcp auth` ausführen.".into()]
+                vec!["No valid LinkedIn token – run `linkedin-mcp auth`.".into()]
             }
             Err(e) => vec![e.to_string()],
         }
@@ -316,7 +316,7 @@ impl LinkedInServer {
         let mut set = self.state.in_flight.lock().expect("lock");
         if !set.insert(key.to_string()) {
             return Err(Error::Invalid(format!(
-                "{key} wird bereits verarbeitet – bitte warten."
+                "{key} is already being processed – please wait."
             )));
         }
         Ok(InFlight {
@@ -341,8 +341,8 @@ impl LinkedInServer {
     ) -> Result<Confirmation> {
         let no_elicitation = || {
             Error::Invalid(
-                "Der MCP-Client unterstützt keine Elicitation (Rückfrage an den Nutzer). \
-                 Ohne ausdrückliche Bestätigung wird nichts veröffentlicht oder gelöscht."
+                "The MCP client does not support elicitation (asking the user). \
+                 Without explicit confirmation nothing is published or deleted."
                     .into(),
             )
         };
@@ -354,7 +354,7 @@ impl LinkedInServer {
                     Ok(Confirmation::Rejected)
                 }
                 Err(ElicitationError::CapabilityNotSupported) => Err(no_elicitation()),
-                Err(e) => Err(Error::Invalid(format!("Bestätigung fehlgeschlagen: {e}"))),
+                Err(e) => Err(Error::Invalid(format!("Confirmation failed: {e}"))),
             };
         }
 
@@ -393,7 +393,7 @@ impl LinkedInServer {
                 let expected = self.state.pending.lock().expect("lock").remove(&nonce);
                 if expected.as_deref() != Some(action_key) {
                     return Err(Error::Invalid(
-                        "Ungültige oder bereits verwendete Bestätigung.".into(),
+                        "Invalid or already used confirmation.".into(),
                     ));
                 }
                 let answer = input_responses
@@ -427,18 +427,17 @@ impl LinkedInServer {
 
     fn do_prepare(&self, p: PreparePostParams) -> Result<(Value, Vec<String>)> {
         if p.text.trim().is_empty() {
-            return Err(Error::Invalid("Der Text darf nicht leer sein.".into()));
+            return Err(Error::Invalid("The text must not be empty.".into()));
         }
         if p.link.is_some() && p.image.is_some() {
             return Err(Error::Invalid(
-                "Ein Beitrag kann entweder eine Link-Karte oder ein Bild haben, nicht beides."
-                    .into(),
+                "A post can have either a link card or an image, not both.".into(),
             ));
         }
         let formatted = text::format_post_text(&p.text);
         if formatted.visible_chars > MAX_POST_CHARS {
             return Err(Error::Invalid(format!(
-                "Text ist zu lang: {} Zeichen (max. {MAX_POST_CHARS}).",
+                "Text is too long: {} characters (max. {MAX_POST_CHARS}).",
                 formatted.visible_chars
             )));
         }
@@ -461,9 +460,9 @@ impl LinkedInServer {
             let url = url::Url::parse(&link.url)
                 .ok()
                 .filter(|u| matches!(u.scheme(), "http" | "https"))
-                .ok_or_else(|| Error::Invalid(format!("Ungültige Link-URL: {}", link.url)))?;
+                .ok_or_else(|| Error::Invalid(format!("Invalid link URL: {}", link.url)))?;
             if link.title.trim().is_empty() {
-                return Err(Error::Invalid("Die Link-Karte braucht einen Titel.".into()));
+                return Err(Error::Invalid("The link card needs a title.".into()));
             }
             draft.link_url = Some(url.to_string());
             draft.link_title = Some(link.title);
@@ -474,8 +473,8 @@ impl LinkedInServer {
                     draft.thumbnail_path = Some(img.path.display().to_string());
                 }
                 None => warnings.push(
-                    "Link-Karte ohne Thumbnail – LinkedIn liest die Seite nicht selbst aus, \
-                     die Karte erscheint dann ohne Bild."
+                    "Link card without thumbnail – LinkedIn does not fetch the page itself, \
+                     so the card will appear without an image."
                         .into(),
                 ),
             }
@@ -485,20 +484,20 @@ impl LinkedInServer {
             draft.image_path = Some(img.path.display().to_string());
             draft.image_alt = image.alt_text.filter(|a| !a.trim().is_empty());
             if draft.image_alt.is_none() {
-                warnings.push("Bild ohne Alt-Text.".into());
+                warnings.push("Image without alt text.".into());
             }
         }
         if formatted.hashtags.len() > MAX_RECOMMENDED_HASHTAGS {
             warnings.push(format!(
-                "{} Hashtags – empfohlen sind höchstens {MAX_RECOMMENDED_HASHTAGS}.",
+                "{} hashtags – at most {MAX_RECOMMENDED_HASHTAGS} are recommended.",
                 formatted.hashtags.len()
             ));
         }
         let now = Local::now();
         if !in_posting_window(now.time()) {
             warnings.push(format!(
-                "Aktuelle Uhrzeit {} liegt außerhalb der empfohlenen Zeitfenster \
-                 (8–10 Uhr, 17–18:30 Uhr) – nur ein Hinweis.",
+                "Current time {} is outside the recommended posting windows \
+                 (8–10 am, 5–6:30 pm) – just a hint.",
                 now.format("%H:%M")
             ));
         }
@@ -509,8 +508,8 @@ impl LinkedInServer {
                 "preview": preview(&draft),
                 "hashtags": formatted.hashtags,
                 "characters": formatted.visible_chars,
-                "next_step": "Vorschau dem Nutzer zeigen. Zum Veröffentlichen `publish_post` mit dieser \
-                              draft_id aufrufen – der Nutzer wird dabei direkt vom Server um Bestätigung gebeten.",
+                "next_step": "Show the preview to the user. To publish, call `publish_post` with this \
+                              draft_id – the server then asks the user directly for confirmation.",
             }),
             warnings,
         ))
@@ -526,17 +525,16 @@ impl LinkedInServer {
         let draft = self
             .db()
             .get_draft(draft_id)?
-            .ok_or_else(|| Error::NotFound(format!("Entwurf {draft_id}")))?;
-        let _guard = self.begin(&format!("Entwurf {draft_id}"))?;
+            .ok_or_else(|| Error::NotFound(format!("Draft {draft_id}")))?;
+        let _guard = self.begin(&format!("Draft {draft_id}"))?;
 
         // Re-validate everything: files may have changed since prepare_post.
         let formatted = text::format_post_text(&draft.text);
         if formatted.visible_chars > MAX_POST_CHARS {
-            return Err(Error::Invalid("Text ist zu lang.".into()));
+            return Err(Error::Invalid("Text is too long.".into()));
         }
-        let visibility = Visibility::parse(&draft.visibility).ok_or_else(|| {
-            Error::Invalid(format!("Ungültige Sichtbarkeit {}", draft.visibility))
-        })?;
+        let visibility = Visibility::parse(&draft.visibility)
+            .ok_or_else(|| Error::Invalid(format!("Invalid visibility {}", draft.visibility)))?;
         let dirs = self.state.cfg.media_dirs();
         let thumb = draft
             .thumbnail_path
@@ -553,12 +551,12 @@ impl LinkedInServer {
         let profile = self.profile(&token).await?;
 
         let dry = if self.state.dry_run {
-            " [DRY-RUN – es wird nichts gesendet]"
+            " [DRY RUN – nothing will be sent]"
         } else {
             ""
         };
         let message = format!(
-            "Diesen Beitrag jetzt auf LinkedIn veröffentlichen (als {})?{dry}\n\n{}",
+            "Publish this post on LinkedIn now (as {})?{dry}\n\n{}",
             profile.name.as_deref().unwrap_or(&profile.urn),
             preview(&draft)
         );
@@ -576,7 +574,7 @@ impl LinkedInServer {
             Confirmation::Rejected => {
                 return Ok(Ok(json!({
                     "published": false,
-                    "message": "Nicht veröffentlicht – der Nutzer hat nicht bestätigt. Der Entwurf bleibt erhalten.",
+                    "message": "Not published – the user did not confirm. The draft is kept.",
                     "draft_id": draft_id,
                 })));
             }
@@ -629,7 +627,7 @@ impl LinkedInServer {
             return Ok(Ok(json!({
                 "published": false,
                 "dry_run": true,
-                "message": "Dry-Run: Bestätigung erhalten, aber nichts an LinkedIn gesendet. Der Entwurf bleibt erhalten.",
+                "message": "Dry run: confirmation received, but nothing was sent to LinkedIn. The draft is kept.",
                 "request_body": body,
             })));
         }
@@ -659,7 +657,7 @@ impl LinkedInServer {
             .record_published(&post, Some(draft_id))
         {
             return Err(Error::Invalid(format!(
-                "Beitrag wurde veröffentlicht ({urn}), aber nicht in der lokalen Historie gespeichert: {e}"
+                "Post was published ({urn}), but not saved in the local history: {e}"
             )));
         }
         Ok(Ok(json!({
@@ -683,18 +681,18 @@ impl LinkedInServer {
             .get_post(urn)?
             .ok_or_else(|| {
                 Error::NotFound(format!(
-                    "{urn} ist nicht in der lokalen Historie – gelöscht werden können nur über diesen Server veröffentlichte Beiträge."
+                    "{urn} is not in the local history – only posts published through this server can be deleted."
                 ))
             })?;
         if post.deleted_at.is_some() {
-            return Err(Error::Invalid(format!("{urn} wurde bereits gelöscht.")));
+            return Err(Error::Invalid(format!("{urn} has already been deleted.")));
         }
-        let _guard = self.begin(&format!("Beitrag {urn}"))?;
+        let _guard = self.begin(&format!("Post {urn}"))?;
         let token = self.token().await?;
         let excerpt: String = post.text.chars().take(300).collect();
         let dry = if self.state.dry_run { " [DRY-RUN]" } else { "" };
         let message = format!(
-            "Diesen LinkedIn-Beitrag endgültig löschen?{dry}\n\nVeröffentlicht: {}\n{}\n\n{excerpt}{}",
+            "Permanently delete this LinkedIn post?{dry}\n\nPublished: {}\n{}\n\n{excerpt}{}",
             post.published_at,
             post.url,
             if post.text.chars().count() > 300 {
@@ -717,7 +715,7 @@ impl LinkedInServer {
             Confirmation::Rejected => {
                 return Ok(Ok(json!({
                     "deleted": false,
-                    "message": "Nicht gelöscht – der Nutzer hat nicht bestätigt.",
+                    "message": "Not deleted – the user did not confirm.",
                 })));
             }
             Confirmation::InputRequired(r) => return Ok(Err(r)),
@@ -773,7 +771,7 @@ impl LinkedInServer {
             Some(urn) => {
                 let post = db
                     .get_post(&urn)?
-                    .ok_or_else(|| Error::NotFound(format!("Beitrag {urn}")))?;
+                    .ok_or_else(|| Error::NotFound(format!("Post {urn}")))?;
                 let mut v = stats(&post)?;
                 v["history"] = json!(db.metrics_history(&urn)?);
                 Ok(v)
@@ -791,8 +789,8 @@ impl LinkedInServer {
         Ok(json!({
             "hashtags": report,
             "note": format!(
-                "Basis: letzter importierter Stand je Beitrag. `low_data` = weniger als {} Beiträge mit Kennzahlen. \
-                 Externe Popularitätsdaten gibt es per API nicht.",
+                "Basis: latest imported snapshot per post. `low_data` = fewer than {} posts with metrics. \
+                 External popularity data is not available via the API.",
                 analytics::LOW_DATA_THRESHOLD
             ),
         }))
@@ -827,7 +825,7 @@ impl LinkedInServer {
 #[tool_router]
 impl LinkedInServer {
     #[tool(
-        description = "Profil (Name, Person-URN) und Token-Gültigkeit abrufen; dient auch als Verbindungstest.",
+        description = "Get the profile (name, person URN) and token validity; also serves as a connection test.",
         annotations(read_only_hint = true)
     )]
     async fn get_profile(&self) -> CallToolResult {
@@ -836,10 +834,10 @@ impl LinkedInServer {
     }
 
     #[tool(
-        description = "LinkedIn-Beitrag als Entwurf anlegen (veröffentlicht NICHTS). Gibt draft_id, \
-                       Vorschau, erkannte Hashtags und Warnungen zurück. Optional Link-Karte \
-                       (url, title, description, thumbnail) ODER Bild (path, alt_text); Bilder nur \
-                       als lokale Dateien in den erlaubten Verzeichnissen."
+        description = "Create a LinkedIn post as a draft (publishes NOTHING). Returns draft_id, \
+                       preview, detected hashtags and warnings. Optional link card \
+                       (url, title, description, thumbnail) OR image (path, alt_text); images only \
+                       as local files inside the allowed directories."
     )]
     async fn prepare_post(&self, Parameters(p): Parameters<PreparePostParams>) -> CallToolResult {
         let r = self.do_prepare(p);
@@ -847,9 +845,8 @@ impl LinkedInServer {
     }
 
     #[tool(
-        description = "Entwurf auf LinkedIn veröffentlichen. Der Server fragt den Nutzer selbst per \
-                       Rückfrage (Elicitation) mit Vorschau um Bestätigung; ohne Bestätigung wird \
-                       nichts gepostet.",
+        description = "Publish a draft on LinkedIn. The server itself asks the user for confirmation \
+                       (elicitation) showing a preview; without confirmation nothing is posted.",
         annotations(
             destructive_hint = true,
             idempotent_hint = false,
@@ -867,21 +864,21 @@ impl LinkedInServer {
         self.finish_confirmable(r).await
     }
 
-    #[tool(description = "Entwurf verwerfen.")]
+    #[tool(description = "Discard a draft.")]
     async fn discard_draft(&self, Parameters(p): Parameters<DraftIdParams>) -> CallToolResult {
         let r = self.db().delete_draft(&p.draft_id).and_then(|deleted| {
             if deleted {
                 Ok(json!({ "discarded": p.draft_id }))
             } else {
-                Err(Error::NotFound(format!("Entwurf {}", p.draft_id)))
+                Err(Error::NotFound(format!("Draft {}", p.draft_id)))
             }
         });
         self.finish(r).await
     }
 
     #[tool(
-        description = "Eigenen, über diesen Server veröffentlichten Beitrag bei LinkedIn löschen. \
-                       Der Server fragt den Nutzer selbst um Bestätigung.",
+        description = "Delete an own post on LinkedIn that was published through this server. \
+                       The server itself asks the user for confirmation.",
         annotations(destructive_hint = true, open_world_hint = true)
     )]
     async fn delete_post(
@@ -896,8 +893,8 @@ impl LinkedInServer {
     }
 
     #[tool(
-        description = "Lokale Historie der über diesen Server veröffentlichten Beiträge, neueste zuerst; \
-                       filterbar nach Zeitraum (from/to, YYYY-MM-DD) und Hashtag.",
+        description = "Local history of posts published through this server, newest first; \
+                       filterable by period (from/to, YYYY-MM-DD) and hashtag.",
         annotations(read_only_hint = true)
     )]
     async fn list_posts(&self, Parameters(p): Parameters<ListPostsParams>) -> CallToolResult {
@@ -906,9 +903,9 @@ impl LinkedInServer {
     }
 
     #[tool(
-        description = "LinkedIn-Analytics-Export (xlsx, Analysen → Beitragsimpressionen → Exportieren) \
-                       einlesen. Nur das Blatt mit den neuesten Beiträgen und nur über diesen Server \
-                       veröffentlichte Beiträge werden übernommen; Stichtag = Exportende aus dem Dateinamen."
+        description = "Import a LinkedIn analytics export (xlsx, Analytics → Post impressions → Export). \
+                       Only the latest-posts sheet and only posts published through this server are \
+                       imported; reference date = export end date from the file name."
     )]
     async fn import_analytics(&self, Parameters(p): Parameters<ImportParams>) -> CallToolResult {
         let r = self.do_import(p);
@@ -916,8 +913,8 @@ impl LinkedInServer {
     }
 
     #[tool(
-        description = "Kennzahlen (Impressions, erreichte Mitglieder, Reaktionen, Kommentare, Reposts, \
-                       Engagement-Rate) eines Beitrags inkl. Verlauf oder aller Beiträge.",
+        description = "Metrics (impressions, members reached, reactions, comments, reposts, \
+                       engagement rate) of one post including history, or of all posts.",
         annotations(read_only_hint = true)
     )]
     async fn post_stats(&self, Parameters(p): Parameters<PostStatsParams>) -> CallToolResult {
@@ -926,8 +923,8 @@ impl LinkedInServer {
     }
 
     #[tool(
-        description = "Auswertung je Hashtag: Anzahl Beiträge, Median Impressionen, Median Reaktionen, \
-                       Engagement-Rate; Kennzeichnung bei geringer Datenbasis (< 3 Beiträge).",
+        description = "Evaluation per hashtag: number of posts, median impressions, median reactions, \
+                       engagement rate; flagged when the data basis is small (< 3 posts).",
         annotations(read_only_hint = true)
     )]
     async fn hashtag_report(&self) -> CallToolResult {
@@ -945,10 +942,9 @@ impl ServerHandler for LinkedInServer {
                 env!("CARGO_PKG_VERSION"),
             ))
             .with_instructions(
-                "LinkedIn-Beiträge vom persönlichen Profil. Ablauf: prepare_post → Vorschau dem \
-                 Nutzer zeigen → publish_post (der Server holt die Bestätigung selbst ein). \
-                 Danach an den Repost über die Company-Page erinnern. Kennzahlen: \
-                 import_analytics → post_stats / hashtag_report.",
+                "LinkedIn posts from the personal profile. Flow: prepare_post → show the preview \
+                 to the user → publish_post (the server obtains the confirmation itself). \
+                 Metrics: import_analytics → post_stats / hashtag_report.",
             )
     }
 }

@@ -14,7 +14,7 @@ Specification: [`linkedin-mcp-spec.md`](linkedin-mcp-spec.md).
    ```toml
    client_id = "<Client ID>"
    linkedin_version = "202610"          # YYYYMM, expires after ~12 months
-   media_dirs = ["~/Dokumente/fumiX/Marketing/articles"]
+   media_dirs = ["~/Pictures/linkedin"]    # images/thumbnails may only come from here
    redirect_port = 8787
    ```
 
@@ -65,3 +65,7 @@ LINKEDIN_MCP_LOG=debug linkedin-mcp serve   # logs go to stderr
 
 CI (GitHub Actions) runs `cargo fmt --check`, `cargo clippy` and `cargo test` on every
 pull request; Dependabot keeps crates and actions up to date.
+
+## License
+
+[MIT](LICENSE)

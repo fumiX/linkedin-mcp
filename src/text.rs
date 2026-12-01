@@ -109,17 +109,17 @@ mod tests {
 
     #[test]
     fn plain_text_unchanged() {
-        let f = format_post_text("Hallo Welt! Größe: 3 + 4 = 7.");
-        assert_eq!(f.commentary, "Hallo Welt! Größe: 3 + 4 = 7.");
+        let f = format_post_text("Hello world! Größe: 3 + 4 = 7.");
+        assert_eq!(f.commentary, "Hello world! Größe: 3 + 4 = 7.");
         assert!(f.hashtags.is_empty());
     }
 
     #[test]
     fn converts_hashtags() {
-        let f = format_post_text("Neuer Artikel #Rust und #KI.\n#MCP");
+        let f = format_post_text("New article #Rust and #KI.\n#MCP");
         assert_eq!(
             f.commentary,
-            "Neuer Artikel {hashtag|\\#|Rust} und {hashtag|\\#|KI}.\n{hashtag|\\#|MCP}"
+            "New article {hashtag|\\#|Rust} and {hashtag|\\#|KI}.\n{hashtag|\\#|MCP}"
         );
         assert_eq!(f.hashtags, vec!["Rust", "KI", "MCP"]);
     }
@@ -168,6 +168,6 @@ mod tests {
 
     #[test]
     fn mention_is_escaped() {
-        assert_eq!(format_post_text("@fumiX").commentary, "\\@fumiX");
+        assert_eq!(format_post_text("@acme").commentary, "\\@acme");
     }
 }

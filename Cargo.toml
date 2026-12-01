@@ -2,6 +2,11 @@
 name = "linkedin-mcp"
 version = "0.1.0"
 edition = "2024"
+description = "MCP server for posting to your personal LinkedIn profile from Claude Code"
+license = "MIT"
+repository = "https://github.com/fumiX/linkedin-mcp"
+readme = "README.md"
+keywords = ["mcp", "linkedin", "claude"]
 
 [dependencies]
 calamine = "0.38.0"

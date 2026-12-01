@@ -4,63 +4,63 @@ pub type Result<T, E = Error> = std::result::Result<T, E>;
 
 #[derive(Debug, Error)]
 pub enum Error {
-    #[error("Konfigurationsfehler: {0}")]
+    #[error("Configuration error: {0}")]
     Config(String),
 
-    #[error("Nicht angemeldet oder Token abgelaufen – bitte `linkedin-mcp auth` ausführen.")]
+    #[error("Not logged in or token expired – please run `linkedin-mcp auth`.")]
     NotAuthenticated,
 
-    #[error("Keyring-Fehler: {0}")]
+    #[error("Keyring error: {0}")]
     Keyring(String),
 
-    #[error("Datenbankfehler: {0}")]
+    #[error("Database error: {0}")]
     Db(#[from] rusqlite::Error),
 
     #[error("{0}")]
     Invalid(String),
 
-    #[error("Nicht gefunden: {0}")]
+    #[error("Not found: {0}")]
     NotFound(String),
 
     #[error(transparent)]
     Api(#[from] ApiError),
 
-    #[error("E/A-Fehler: {0}")]
+    #[error("I/O error: {0}")]
     Io(#[from] std::io::Error),
 
-    #[error("Analytics-Export: {0}")]
+    #[error("Analytics export: {0}")]
     Analytics(String),
 }
 
 /// Errors from LinkedIn API calls. Messages never contain the access token.
 #[derive(Debug, Error)]
 pub enum ApiError {
-    #[error("LinkedIn: 401 – Token ungültig oder abgelaufen. Bitte `linkedin-mcp auth` ausführen.")]
+    #[error("LinkedIn: 401 – token invalid or expired. Please run `linkedin-mcp auth`.")]
     Unauthorized,
 
     #[error(
-        "LinkedIn: 403 – Zugriff verweigert. Fehlt in der Developer-App ein Produkt \
-         („Share on LinkedIn“, „Sign In with LinkedIn using OpenID Connect“) oder ein Scope \
-         (openid profile email w_member_social)? Details: {0}"
+        "LinkedIn: 403 – access denied. Is a product (\"Share on LinkedIn\", \
+         \"Sign In with LinkedIn using OpenID Connect\") or a scope \
+         (openid profile email w_member_social) missing in the developer app? Details: {0}"
     )]
     Forbidden(String),
 
-    #[error("LinkedIn: 422 – Anfrage abgelehnt: {0}")]
+    #[error("LinkedIn: 422 – request rejected: {0}")]
     Unprocessable(String),
 
     #[error(
-        "LinkedIn: 429 – Rate-Limit erreicht. Es wird bewusst nicht automatisch wiederholt \
-         (Gefahr eines Doppelposts). Später erneut versuchen."
+        "LinkedIn: 429 – rate limit reached. Deliberately not retried automatically \
+         (risk of a duplicate post). Try again later."
     )]
     RateLimited,
 
     #[error("LinkedIn: HTTP {status}: {message}")]
     Status { status: u16, message: String },
 
-    #[error("LinkedIn: unerwartete Antwort: {0}")]
+    #[error("LinkedIn: unexpected response: {0}")]
     Unexpected(String),
 
-    #[error("Netzwerkfehler: {0}")]
+    #[error("Network error: {0}")]
     Transport(String),
 }
 

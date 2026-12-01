@@ -21,14 +21,14 @@ async fn userinfo_builds_person_urn() {
         .and(path("/v2/userinfo"))
         .and(header("authorization", "Bearer test-token"))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({
-            "sub": "abc123", "name": "Max Muster", "email": "max@example.com"
+            "sub": "abc123", "name": "Jane Doe", "email": "jane@example.com"
         })))
         .expect(1)
         .mount(&server)
         .await;
     let p = api.userinfo(TOKEN).await.unwrap();
     assert_eq!(p.urn, "urn:li:person:abc123");
-    assert_eq!(p.name.as_deref(), Some("Max Muster"));
+    assert_eq!(p.name.as_deref(), Some("Jane Doe"));
 }
 
 #[tokio::test]
@@ -70,7 +70,7 @@ async fn image_upload_then_article_post() {
         "Neu: {hashtag|\\#|Rust}",
         Visibility::Public,
         Some(&PostContent::Article {
-            source: "https://fumix.de/blog/a".into(),
+            source: "https://example.com/blog/a".into(),
             title: "A".into(),
             description: None,
             thumbnail: Some(image),
@@ -79,7 +79,7 @@ async fn image_upload_then_article_post() {
     Mock::given(method("POST"))
         .and(path("/rest/posts"))
         .and(body_partial_json(json!({
-            "content": { "article": { "thumbnail": "urn:li:image:C4E10AQ", "source": "https://fumix.de/blog/a" } },
+            "content": { "article": { "thumbnail": "urn:li:image:C4E10AQ", "source": "https://example.com/blog/a" } },
             "lifecycleState": "PUBLISHED"
         })))
         .respond_with(

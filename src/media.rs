@@ -51,13 +51,13 @@ pub struct CheckedImage {
 pub fn check_image(path: &str, allowed_dirs: &[PathBuf]) -> Result<CheckedImage> {
     if path.contains("://") {
         return Err(Error::Invalid(
-            "Bilder müssen lokale Dateien sein – URLs werden nicht unterstützt.".into(),
+            "Images must be local files – URLs are not supported.".into(),
         ));
     }
     let p = crate::config::expand_tilde(path);
     let canonical = p
         .canonicalize()
-        .map_err(|e| Error::Invalid(format!("Bild {}: {e}", p.display())))?;
+        .map_err(|e| Error::Invalid(format!("Image {}: {e}", p.display())))?;
     let inside = allowed_dirs
         .iter()
         .filter_map(|d| d.canonicalize().ok())
@@ -68,8 +68,8 @@ pub fn check_image(path: &str, allowed_dirs: &[PathBuf]) -> Result<CheckedImage>
             .map(|d| d.display().to_string())
             .collect();
         return Err(Error::Invalid(format!(
-            "Bild {} liegt nicht in einem erlaubten Verzeichnis ({}). \
-             Erlaubte Verzeichnisse werden in config.toml unter `media_dirs` festgelegt.",
+            "Image {} is not inside an allowed directory ({}). \
+             Allowed directories are configured in config.toml under `media_dirs`.",
             canonical.display(),
             dirs.join(", ")
         )));
@@ -77,13 +77,13 @@ pub fn check_image(path: &str, allowed_dirs: &[PathBuf]) -> Result<CheckedImage>
     let meta = std::fs::metadata(&canonical)?;
     if !meta.is_file() {
         return Err(Error::Invalid(format!(
-            "{} ist keine Datei.",
+            "{} is not a file.",
             canonical.display()
         )));
     }
     if meta.len() > MAX_IMAGE_BYTES {
         return Err(Error::Invalid(format!(
-            "Bild {} ist zu groß ({} Bytes, max. {MAX_IMAGE_BYTES}).",
+            "Image {} is too large ({} bytes, max. {MAX_IMAGE_BYTES}).",
             canonical.display(),
             meta.len()
         )));
@@ -92,7 +92,7 @@ pub fn check_image(path: &str, allowed_dirs: &[PathBuf]) -> Result<CheckedImage>
     let n = std::fs::File::open(&canonical)?.read(&mut header)?;
     let kind = sniff(&header[..n]).ok_or_else(|| {
         Error::Invalid(format!(
-            "{} ist kein JPEG-, PNG- oder GIF-Bild.",
+            "{} is not a JPEG, PNG or GIF image.",
             canonical.display()
         ))
     })?;
@@ -107,7 +107,7 @@ pub fn read_image(img: &CheckedImage) -> Result<Vec<u8>> {
     // Re-check after reading: the file could have changed since the draft was made.
     if sniff(&bytes) != Some(img.kind) {
         return Err(Error::Invalid(format!(
-            "{} hat sich verändert und ist kein gültiges Bild mehr.",
+            "{} has changed and is no longer a valid image.",
             img.path.display()
         )));
     }
