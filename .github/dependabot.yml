@@ -1,0 +1,38 @@
+# Dependabot configuration for linkedin-mcp.
+# Security updates are enabled separately in the repository settings and are
+# opened immediately (they are not subject to the cooldown below).
+version: 2
+updates:
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Europe/Berlin
+    # Supply-chain caution: this binary holds a LinkedIn token with posting
+    # rights, so freshly published versions get a few days to be vetted.
+    cooldown:
+      default-days: 5
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "deps"
+    groups:
+      # rmcp and its macros must move in lockstep; the MCP protocol evolves
+      # quickly, so keep this in its own PR.
+      mcp:
+        patterns: ["rmcp", "rmcp-macros"]
+      # Everything else: minor and patch updates in one weekly PR.
+      minor-and-patch:
+        patterns: ["*"]
+        exclude-patterns: ["rmcp", "rmcp-macros"]
+        update-types: [minor, patch]
+    # Major updates of other crates arrive as individual PRs.
+
+  # For CI workflows added later.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    commit-message:
+      prefix: "ci"
