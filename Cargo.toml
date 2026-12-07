@@ -31,6 +31,6 @@ url = "2.5.9"
 
 [dev-dependencies]
 rmcp = { version = "3.12.0", features = ["client"] }
-rust_xlsxwriter = "0.104.0"
+rust_xlsxwriter = "0.105.0"
 tempfile = "3.27.0"
 wiremock = "0.6.5"
